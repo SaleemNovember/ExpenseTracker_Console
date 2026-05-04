@@ -5,28 +5,27 @@ namespace ExpenseTracker;
 
 public class DBInitializer
 {
-    public static void Initialize()
+    public static async Task Initialize()
     {
-        CreateTables();
+        await CreateTables();
     }
 
-    private static void CreateTables()
+    private static async Task CreateTables()
     {
         using var conn = Database.GetConnection();
-        conn.Open();
-        string sql = @"
+        await conn.OpenAsync();
+        using var transaction = await conn.BeginTransactionAsync();
+        try
+        {
+            string sql = @"
             CREATE TABLE IF NOT EXISTS Users (
             user_id INT AUTO_INCREMENT PRIMARY KEY,
             username VARCHAR(50) NOT NULL UNIQUE,
-            password VARCHAR(100) NOT NULL,
+            password VARCHAR(255) NOT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );";
-        using var cmd = new MySqlCommand(sql, conn);
-        cmd.ExecuteNonQuery();
 
-        using var conn0 = Database.GetConnection();
-        conn0.Open();
-        string sql0 = @"
+            string sql0 = @"
             CREATE TABLE IF NOT EXISTS Transactions(
             transaction_id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NOT NULL,
@@ -36,7 +35,17 @@ public class DBInitializer
             note VARCHAR(40),
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );";
-        using var cmd0 = new MySqlCommand(sql0, conn0);
-        cmd0.ExecuteNonQuery();
+            using var cmd = new MySqlCommand(sql, conn, transaction);
+            using var cmd0 = new MySqlCommand(sql0, conn, transaction);
+            await cmd.ExecuteNonQueryAsync();
+            await cmd0.ExecuteNonQueryAsync();
+
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
     }
 }

@@ -1,8 +1,8 @@
 ﻿using ExpenseTracker;
 
-Console.WriteLine("Welcome to your Personal Expense Tracker!");
+Console.WriteLine("Welcome to your Personal Expense Tracker v0.2.0");
 Console.WriteLine();
-DBInitializer.Initialize();
-UserSection.HomeSection();
+await DBInitializer.Initialize();
+await UserSection.HomeSection();
 
 Console.ReadKey();

@@ -5,7 +5,7 @@ namespace ExpenseTracker;
 public class TransactionSection
 {
 
-    public static void Dashboard(int userId)
+    public static async Task Dashboard(int userId)
     {
         while (true)
         {
@@ -22,19 +22,19 @@ public class TransactionSection
 
             if (userCommand == "show")
             {
-                ShowTransactions(userId);
+                await ShowTransactions(userId);
             }
             else if (userCommand == "add")
             {
-                AddNewTransaction(userId);
+                await AddNewTransaction(userId);
             }
             else if (userCommand == "delete")
             {
-                DeleteTransaction(userId);
+                await DeleteTransaction(userId);
             }
             else if (userCommand == "logout")
             {
-                UserSection.HomeSection();
+                await UserSection.HomeSection();
                 break;
             }
             else
@@ -46,17 +46,17 @@ public class TransactionSection
         }
     }
 
-    public static void ShowTransactions(int userId)
+    public static async Task ShowTransactions(int userId)
     {
         try
         {
             using var conn = Database.GetConnection();
-            conn.Open();
+            await conn.OpenAsync();
             string sql = @"SELECT * FROM Transactions
-            WHERE user_id = @user_id ORDER BY created_at LIMIT 30;";
+            WHERE user_id = @user_id ORDER BY created_at DESC LIMIT 30;";
             using var cmd = new MySqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@user_id", userId);
-            using var reader = cmd.ExecuteReader();
+            using var reader = await cmd.ExecuteReaderAsync();
 
             while (reader.Read())
             {
@@ -66,16 +66,16 @@ public class TransactionSection
                 string note = reader.GetString("note");
                 DateTime createAt = reader.GetDateTime("created_at");
 
-                Console.WriteLine($"| {transactionId} | {type} | {amount} | {note} | {createAt}|"); 
+                Console.WriteLine($"| {transactionId} | {type} | {amount} | {note} | {createAt}|");
             }
         }
-        catch(MySqlException ex)
+        catch (MySqlException ex)
         {
             Console.WriteLine(ex);
             Console.WriteLine("Please try again");
         }
     }
-    public static void AddNewTransaction(int userId)
+    public static async Task AddNewTransaction(int userId)
     {
         try
         {
@@ -87,26 +87,36 @@ public class TransactionSection
             string note = Console.ReadLine() ?? "";
 
             using var conn = Database.GetConnection();
-            conn.Open();
-            string sql = @"INSERT INTO Transactions(user_id, type, amount, note)
-            VALUES(@user_id, @type, @amount, @note);";
-            using var cmd = new MySqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("@user_id", userId);
-            cmd.Parameters.AddWithValue("@type", type);
-            cmd.Parameters.AddWithValue("@amount", amount);
-            cmd.Parameters.AddWithValue("@note", note);
-            cmd.ExecuteNonQuery();
+            await conn.OpenAsync();
+            using var transaction = await conn.BeginTransactionAsync();
+            try
+            {
+                string sql = @"INSERT INTO Transactions(user_id, type, amount, note)
+                VALUES(@user_id, @type, @amount, @note);";
+                using var cmd = new MySqlCommand(sql, conn, transaction);
+                cmd.Parameters.AddWithValue("@user_id", userId);
+                cmd.Parameters.AddWithValue("@type", type);
+                cmd.Parameters.AddWithValue("@amount", amount);
+                cmd.Parameters.AddWithValue("@note", note);
+                await cmd.ExecuteNonQueryAsync();
+                await transaction.CommitAsync();
 
-            Console.WriteLine("Added new transactoin!");
+                Console.WriteLine("Added new transactoin!");
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
         }
-        catch (MySqlException ex)
+        catch (Exception ex)
         {
             Console.WriteLine(ex);
             Console.WriteLine("Please try again");
         }
     }
 
-    public static void DeleteTransaction(int userId)
+    public static async Task DeleteTransaction(int userId)
     {
         try
         {
@@ -114,16 +124,26 @@ public class TransactionSection
             int transactionID = int.Parse(Console.ReadLine() ?? "");
 
             using var conn = Database.GetConnection();
-            conn.Open();
-            string sql = @"DELETE FROM Transactions WHERE user_id = @user_id AND transaction_id = @transaction_id;";
-            using var cmd = new MySqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("@user_id", userId);
-            cmd.Parameters.AddWithValue("@transaction_id", transactionID);
-            cmd.ExecuteNonQuery();
+            await conn.OpenAsync();
+            using var transaction = await conn.BeginTransactionAsync();
+            try
+            {
+                string sql = @"DELETE FROM Transactions WHERE user_id = @user_id AND transaction_id = @transaction_id;";
+                using var cmd = new MySqlCommand(sql, conn, transaction);
+                cmd.Parameters.AddWithValue("@user_id", userId);
+                cmd.Parameters.AddWithValue("@transaction_id", transactionID);
+                await cmd.ExecuteNonQueryAsync();
+                await transaction.CommitAsync();
 
-            Console.WriteLine("Deleted transaction ID " + transactionID);
+                Console.WriteLine("Deleted transaction ID " + transactionID);
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
         }
-        catch(MySqlException ex)
+        catch (MySqlException ex)
         {
             Console.WriteLine(ex);
             Console.WriteLine("Please try again");
